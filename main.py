@@ -10,7 +10,7 @@ Endpoints:
   POST /api/v1/biometrics/{type}       — Inject biometric data
   GET  /api/v1/session/{id}/analysis   — Post-session analytics
   WS   /ws/session/{id}                — Real-time session WebSocket
-  WS   /ws/analytics/{id}             — Real-time analytics WebSocket
+  WS   /ws/analytics/{id}              — Real-time analytics WebSocket
 """
 
 import asyncio
@@ -171,7 +171,7 @@ def generate_narrative_snippet(session: dict) -> str:
     elif last_emotion == "sad":
         emotion_instruction = "Infuse melancholic, lingering despair — something irreplaceable is gone."
     elif last_emotion in ("happy", "neutral"):
-        emotion_instruction = "Keep a subtle, creeping unease — deny all comfort without relief."
+        emotion_instruction = "Keep a subtle, creeping unease — deny all comfort and offer no relief."
 
     prompt = f"""You are a masterful horror narrator specialising in cosmic dread, psychological terror, and existential unease.
 Write a VERY SHORT (2-4 sentences maximum), immersive, second-person narrative fragment ONLY.
