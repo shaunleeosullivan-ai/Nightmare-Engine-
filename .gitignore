@@ -1,2 +1,9 @@
 # Google App Engine generated folder
 appengine-generated/
+
+# NEBRASKA local data and Python caches
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+.pytest_cache/

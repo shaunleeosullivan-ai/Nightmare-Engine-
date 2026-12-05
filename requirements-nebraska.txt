@@ -1,0 +1,5 @@
+# NEBRASKA 1.0 API (independent of the Nightmare Engine's heavy ML stack in requirements.txt)
+fastapi>=0.115
+uvicorn[standard]>=0.32
+pydantic>=2.10
+anthropic>=2.17
