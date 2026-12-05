@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEBRASKA Framework - Story as Engineering</title>
+    <style>
+        /* VOICE   occasion: a product landing page, confident and exact
+           IDEA    an engineering spec sheet for story: layers, rails, tests
+           PICTURE the Narrative Engineering Stack drawn as three load-bearing layers
+           COLOUR  the page's own deep slate night, blue to violet, one green for "passes"
+           TYPE    system sans, as the page already set it
+           LAYOUT  hero, features, stack, research, use cases, API, closing call, footer */
+        :root { color-scheme: dark; }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            min-width: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: #e2e8f0;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            background-color: #0f172a;
+            overflow-x: hidden;
+        }
+
+        html { scroll-padding-top: 24px; }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 20px;
+        }
+
+        /* Header */
+        header {
+            padding: 2rem 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .nav-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        nav {
+            display: flex;
+            gap: 2rem;
+            flex-wrap: wrap;
+        }
+
+        nav a {
+            color: #94a3b8;
+            text-decoration: none;
+            font-weight: 500;
+            transition: color 0.3s;
+        }
+
+        nav a:hover, nav a:focus-visible {
+            color: #3b82f6;
+        }
+
+        /* Hero */
+        .hero {
+            padding: 6rem 0;
+            text-align: center;
+        }
+
+        .hero h1 {
+            font-size: 3.5rem;
+            font-weight: 900;
+            line-height: 1.1;
+            margin-bottom: 1.5rem;
+            background: linear-gradient(135deg, #ffffff 0%, #3b82f6 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .hero .subtitle {
+            font-size: 1.5rem;
+            color: #94a3b8;
+            margin-bottom: 1rem;
+        }
+
+        .hero .tagline {
+            font-size: 1.1rem;
+            color: #94a3b8;
+            max-width: 700px;
+            margin: 0 auto 3rem;
+        }
+
+        .cta-group {
+            display: flex;
+            gap: 1.5rem;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 1rem 2.5rem;
+            font-size: 1.1rem;
+            font-weight: 600;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+            color: white;
+        }
+
+        .btn-primary:hover, .btn-primary:focus-visible {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 40px rgba(59, 130, 246, 0.4);
+        }
+
+        .btn-secondary {
+            background: transparent;
+            color: #3b82f6;
+            border: 2px solid #3b82f6;
+        }
+
+        .btn-secondary:hover, .btn-secondary:focus-visible {
+            background: rgba(59, 130, 246, 0.1);
+        }
+
+        /* Features */
+        .features {
+            padding: 4rem 0;
+            background: rgba(15, 23, 42, 0.5);
+        }
+
+        .section-title {
+            text-align: center;
+            font-size: 2.5rem;
+            font-weight: 800;
+            line-height: 1.15;
+            margin-bottom: 1rem;
+        }
+
+        .section-lead {
+            text-align: center;
+            color: #94a3b8;
+            max-width: 720px;
+            margin: 0 auto 2.5rem;
+            font-size: 1.1rem;
+        }
+
+        .feature-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+            gap: 2rem;
+            margin-top: 3rem;
+        }
+
+        .feature-card {
+            background: rgba(30, 41, 59, 0.8);
+            padding: 2rem;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: all 0.3s;
+        }
+
+        .feature-card:hover {
+            transform: translateY(-5px);
+            border-color: #3b82f6;
+            box-shadow: 0 10px 40px rgba(59, 130, 246, 0.2);
+        }
+
+        .feature-icon {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .feature-card h3 {
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            color: #3b82f6;
+        }
+
+        .feature-card p {
+            color: #94a3b8;
+        }
+
+        /* The stack */
+        .stack-section { padding: 5rem 0; }
+        .stack { display: grid; gap: 1rem; max-width: 900px; margin: 0 auto; }
+        .layer { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 1.5rem; align-items: center; padding: 1.5rem 2rem; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); }
+        .layer .num { font-size: 2.6rem; font-weight: 900; line-height: 1; }
+        .layer .num small { display: block; font-size: 0.95rem; font-weight: 600; color: #cbd5e1; margin-top: 0.4rem; }
+        .layer h3 { font-size: 1.3rem; margin-bottom: 0.35rem; }
+        .layer p { color: #cbd5e1; }
+        .layer code { color: #e2e8f0; background: rgba(15,23,42,0.6); padding: 0.1rem 0.4rem; border-radius: 4px; overflow-wrap: anywhere; }
+        .l1 { background: linear-gradient(135deg, rgba(59,130,246,0.35), rgba(59,130,246,0.12)); border-color: rgba(59,130,246,0.6); }
+        .l2 { background: linear-gradient(135deg, rgba(99,102,241,0.3), rgba(99,102,241,0.1)); margin-inline: 2rem; }
+        .l3 { background: linear-gradient(135deg, rgba(139,92,246,0.28), rgba(139,92,246,0.08)); margin-inline: 4rem; }
+        .guard { max-width: 900px; margin: 1.5rem auto 0; padding: 1rem 1.5rem; border-left: 3px solid #f43f5e; background: rgba(244,63,94,0.08); border-radius: 0 8px 8px 0; color: #cbd5e1; }
+        .guard strong { color: #fda4af; }
+
+        /* Research */
+        .research { padding: 5rem 0; background: rgba(15, 23, 42, 0.5); }
+        .research-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 3rem; align-items: start; }
+        .research h3 { font-size: 1.5rem; color: #3b82f6; margin-bottom: 1rem; }
+        .research p { color: #cbd5e1; margin-bottom: 1rem; }
+        .phases { list-style: none; display: grid; gap: 0.75rem; }
+        .phases li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); gap: 1rem; padding: 1rem 1.25rem; background: rgba(30,41,59,0.8); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; }
+        .phases b { display: block; color: #e2e8f0; }
+        .phases span { color: #94a3b8; font-size: 0.95rem; }
+        .phases .n { font-size: 1.6rem; font-weight: 900; color: #8b5cf6; line-height: 1.2; }
+        .phases li:last-child .n { color: #10b981; }
+
+        /* Code Example */
+        .code-example {
+            padding: 4rem 0;
+        }
+
+        .code-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+        .code-head h3 { font-size: 1.3rem; color: #e2e8f0; }
+        .copy { font: inherit; font-weight: 600; color: #e2e8f0; background: rgba(59,130,246,0.15); border: 1px solid #3b82f6; border-radius: 8px; padding: 0.6rem 1.2rem; min-height: 44px; cursor: pointer; }
+        .copy:hover, .copy:focus-visible { background: rgba(59,130,246,0.3); }
+
+        .code-block {
+            background: #0f172a;
+            border: 1px solid #1e293b;
+            border-radius: 12px;
+            padding: 2rem;
+            margin: 1rem 0 2rem;
+            overflow-x: auto;
+        }
+
+        .code-block pre {
+            color: #e2e8f0;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            line-height: 1.8;
+        }
+
+        .code-comment {
+            color: #94a3b8;
+        }
+
+        .code-keyword {
+            color: #a78bfa;
+        }
+
+        .code-string {
+            color: #10b981;
+        }
+
+        .endpoints { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+        .endpoints td { padding: 0.65rem 0.75rem; border-bottom: 1px solid rgba(255,255,255,0.08); vertical-align: top; }
+        .endpoints td:first-child { white-space: nowrap; color: #a78bfa; font-family: 'Courier New', monospace; font-weight: 700; }
+        .endpoints td:nth-child(2) { font-family: 'Courier New', monospace; color: #e2e8f0; overflow-wrap: anywhere; }
+        .endpoints td:last-child { color: #94a3b8; }
+        .scroll { overflow-x: auto; }
+
+        /* Use Cases */
+        .use-cases {
+            padding: 4rem 0;
+            background: rgba(15, 23, 42, 0.5);
+        }
+
+        .use-case-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+            gap: 2rem;
+            margin-top: 2rem;
+        }
+
+        .use-case {
+            text-align: center;
+            padding: 2rem;
+        }
+
+        .use-case-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+        }
+
+        .use-case h3 {
+            font-size: 1.3rem;
+            margin-bottom: 0.5rem;
+            color: #3b82f6;
+        }
+
+        .use-case p {
+            color: #94a3b8;
+            font-size: 0.95rem;
+        }
+
+        .use-case .eg { display: block; margin-top: 0.75rem; color: #cbd5e1; font-size: 0.9rem; }
+
+        /* CTA Section */
+        .cta-section {
+            padding: 6rem 0;
+            text-align: center;
+        }
+
+        .cta-section h2 {
+            font-size: 2.5rem;
+            line-height: 1.15;
+            margin-bottom: 1.5rem;
+        }
+
+        .cta-section p {
+            font-size: 1.2rem;
+            color: #94a3b8;
+            margin-bottom: 2rem;
+        }
+
+        /* Footer */
+        footer {
+            padding: 3rem 0;
+            border-top: 1px solid rgba(255,255,255,0.1);
+            text-align: center;
+            color: #94a3b8;
+        }
+
+        .footer-links {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 2rem;
+            margin-bottom: 1rem;
+        }
+
+        .footer-links a {
+            color: #94a3b8;
+            text-decoration: none;
+        }
+
+        .footer-links a:hover, .footer-links a:focus-visible {
+            color: #3b82f6;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .hero { padding: 4rem 0; }
+
+            .hero h1 {
+                font-size: 2.5rem;
+            }
+
+            .hero .subtitle {
+                font-size: 1.2rem;
+            }
+
+            .section-title, .cta-section h2 { font-size: 2rem; }
+
+            .cta-group {
+                flex-direction: column;
+            }
+
+            .btn {
+                width: 100%;
+            }
+
+            .research-grid { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+            .layer { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; padding: 1.25rem; }
+            .l2, .l3 { margin-inline: 0; }
+            .code-block { padding: 1.25rem; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; }
+            .feature-card:hover, .btn-primary:hover { transform: none; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="container">
+            <div class="nav-container">
+                <div class="logo">NEBRASKA</div>
+                <nav>
+                    <a href="#features">Features</a>
+                    <a href="#how">How it works</a>
+                    <a href="#research">Research</a>
+                    <a href="#docs">Docs</a>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <section class="hero">
+        <div class="container">
+            <h1>Story as Engineering</h1>
+            <p class="subtitle">Narrative Engineering by Ruthless Application of Structural Knowledge Architecture</p>
+            <p class="tagline">
+                NEBRASKA transforms narrative creation from intuitive art to lawful engineering.
+                Build stories that pass structural validation—no mud, only castles.
+            </p>
+            <div class="cta-group">
+                <a href="#how" class="btn btn-primary">See how it works</a>
+                <a href="#research" class="btn btn-secondary">Read the Research</a>
+            </div>
+        </div>
+    </section>
+
+    <section class="features" id="features">
+        <div class="container">
+            <h2 class="section-title">Why NEBRASKA?</h2>
+            <div class="feature-grid">
+                <div class="feature-card">
+                    <div class="feature-icon">🔬</div>
+                    <h3>Falsifiable Framework</h3>
+                    <p>Unlike subjective writing advice, NEBRASKA provides testable, executable validation. Your story either passes structural integrity checks or it doesn't.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">⚙️</div>
+                    <h3>7-Axis Validation</h3>
+                    <p>Every narrative component passes through X-Axis (generation) → Y-Axis (conversion) → Y²-Axis (clarity) → Y³-Axis (integration) → Z-Axis (consistency). A component that fails an axis is named, with the reason, before it reaches the final render.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">🔒</div>
+                    <h3>Order Enforced, Not Suggested</h3>
+                    <p>Parameter, then Logic, then Expression. Try to write taglines before the rule is locked and the system refuses, then tells you the next correct step. The conference-room inversion becomes impossible.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">🧭</div>
+                    <h3>Transcript-Anchored AI</h3>
+                    <p>Every decision, proposal and note lands in an append-only transcript, and the AI reads all of it before it answers. Context comes from your build, not from the model's built-in memory.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">🤝</div>
+                    <h3>Handshake Audits</h3>
+                    <p>Run any prompt through the NEBRASKA 0.0 handshake: grounding, load test, ballast purge, Child/Physicist rounds and the gravity test. A human makes the final ruling, and it is recorded.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">📐</div>
+                    <h3>Y³ Structural Metrics</h3>
+                    <p>Score any text for cohesion, complexity, balance and resilience. Find orphaned claims, terms used before they are defined, and unexpanded acronyms, then compare governed against ungoverned output.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="stack-section" id="how">
+        <div class="container">
+            <h2 class="section-title">The Narrative Engineering Stack</h2>
+            <p class="section-lead">A coherent story is what happens when you lock in one unbreakable rule and force it to collide with something that wants to break it. NEBRASKA builds from the inside out.</p>
+            <div class="stack">
+                <div class="layer l1">
+                    <div class="num">1<small>Parameter</small></div>
+                    <div>
+                        <h3>Define the non-negotiable rule</h3>
+                        <p>Start from a concrete first component: a trope, a literal object, an emotional state, or (advanced) a character who is the axiom. Lock one law, such as <code>Vigilance must survive</code>.</p>
+                    </div>
+                </div>
+                <div class="layer l2">
+                    <div class="num">2<small>Logic</small></div>
+                    <div>
+                        <h3>Deduce the machine the rule demands</h3>
+                        <p>The Killing Mechanism negates the rule (<code>Complacency must destroy</code>). Corpse Components fail in escalating order, Resistors make the rule earn its win, Reactors show its cost. The AI proposes; your team accepts.</p>
+                    </div>
+                </div>
+                <div class="layer l3">
+                    <div class="num">3<small>Expression</small></div>
+                    <div>
+                        <h3>Render only what the schematic forces</h3>
+                        <p>Story outline, brand narrative, training module, alignment brief or leadership story. Every line traces back to an accepted part of the machine.</p>
+                    </div>
+                </div>
+            </div>
+            <p class="guard"><strong>System inversion blocked.</strong> Building Layer 3 before Layers 1 and 2 returns an error with the missing parts listed, so no team spends an hour arguing about adjectives again.</p>
+        </div>
+    </section>
+
+    <section class="research" id="research">
+        <div class="container">
+            <h2 class="section-title">Organised Sentience</h2>
+            <p class="section-lead">Not "organised sentence". The term is about how the work is organised, not about grammar.</p>
+            <div class="research-grid">
+                <div>
+                    <h3>Coherence without consciousness</h3>
+                    <p>We don't need AI to be conscious to achieve substrate cognitive transmission coherence. Language models appear sentient when their memory access is designed the way the human mind is.</p>
+                    <p>NEBRASKA 2.0 organises the model's process with constraints that align every response to the precise context of the conversation, without heavy reliance on built-in memory. Reading the transcript of the thread is the primary anchor for the context window.</p>
+                    <p>The operational designation for this mode is OMAHA CLAUDE. It names a protocol, not a claim about the model's inner life.</p>
+                </div>
+                <div>
+                    <h3>NEBRASKA 0.0 handshake</h3>
+                    <ol class="phases">
+                        <li><div class="n">1</div><div><b>Grounding</b><span>Is the floor solid? Suspend on undefined abstractions; flag unanchored self-reference as mysticism. Proceed only when F<sub>n</sub>, the functional necessity, is identifiable.</span></div></li>
+                        <li><div class="n">2</div><div><b>Load test</b><span>C = Σ(constraints). Reject input that outweighs capacity; otherwise map σ = F<sub>n</sub> / C to a testable output.</span></div></li>
+                        <li><div class="n">3</div><div><b>Ballast purge</b><span>Strip ornament, redundant qualifiers, non-binding assertions and hypotheticals without a conversion path. Keep the core, the constraints, the mechanism and the test.</span></div></li>
+                        <li><div class="n">4</div><div><b>Child / Physicist</b><span>The Child proposes; the Physicist tests against σ. Ideas that float are recycled with one rule: ground in F<sub>n</sub>.</span></div></li>
+                        <li><div class="n">5</div><div><b>Gravity test</b><span>Traceable, convertible, self-policing, and every rail justified. Then a human rules.</span></div></li>
+                    </ol>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="use-cases">
+        <div class="container">
+            <h2 class="section-title">One Engine, Any Substrate</h2>
+            <div class="use-case-grid">
+                <div class="use-case">
+                    <div class="use-case-icon">🛡️</div>
+                    <h3>Brand Strategy</h3>
+                    <p>Turn "innovative" and "secure" into a load-bearing schematic with a hero, a villain and stakes.</p>
+                    <span class="eg">Vigilance must survive. Complacency must destroy.</span>
+                </div>
+                <div class="use-case">
+                    <div class="use-case-icon">🎓</div>
+                    <h3>Corporate Training</h3>
+                    <p>Replace improvised role-play with modular devices that each train one counter-function.</p>
+                    <span class="eg">Killing Mechanism, Misleading Clue, Wounded Bear.</span>
+                </div>
+                <div class="use-case">
+                    <div class="use-case-icon">🧩</div>
+                    <h3>Team Alignment</h3>
+                    <p>Marketing, engineering and product each contribute a component to one shared machine instead of debating taste.</p>
+                    <span class="eg">Overwhelmed Coordinator, Friday Afternoon Disaster, Fault-Tolerance.</span>
+                </div>
+                <div class="use-case">
+                    <div class="use-case-icon">🏛️</div>
+                    <h3>Leadership Stories</h3>
+                    <p>When a person is non-negotiable, they become the axiom and the plot is deduced around them.</p>
+                    <span class="eg">Radioactivity must be discovered.</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="code-example" id="docs">
+        <div class="container">
+            <h2 class="section-title">Build It Through the API</h2>
+            <p class="section-lead">The NEBRASKA API enforces the stack, scores coherence and calls Claude at each layer. Every AI suggestion arrives as a proposal for a person to accept.</p>
+            <div class="code-head">
+                <h3>Lock a rule, deduce the machine, render</h3>
+                <button class="copy" type="button" id="copy-btn">Copy</button>
+            </div>
+            <div class="code-block">
+<pre id="code"><span class="code-comment"># 1. Create a build</span>
+<span class="code-keyword">curl</span> -X POST $API/v1/builds -H <span class="code-string">"X-API-Key: $KEY"</span> \
+  -d <span class="code-string">'{"title":"CyberShield","substrate":"brand_strategy"}'</span>
+
+<span class="code-comment"># 2. Layer 1: lock the Parameter</span>
+<span class="code-keyword">curl</span> -X PUT $API/v1/builds/$ID/parameter -H <span class="code-string">"X-API-Key: $KEY"</span> \
+  -d <span class="code-string">'{"first_component_type":"trope","first_component":"Final Girl","rule":"Vigilance must survive"}'</span>
+
+<span class="code-comment"># 3. Layer 2: the AI proposes the Killing Mechanism and Corpse Components</span>
+<span class="code-keyword">curl</span> -X POST $API/v1/builds/$ID/logic/deduce -H <span class="code-string">"X-API-Key: $KEY"</span> -d <span class="code-string">'{}'</span>
+
+<span class="code-comment"># 4. Steer it: notes join the transcript every later call reads</span>
+<span class="code-keyword">curl</span> -X POST $API/v1/builds/$ID/notes -H <span class="code-string">"X-API-Key: $KEY"</span> \
+  -d <span class="code-string">'{"text":"Audience is CISOs. No fear-mongering."}'</span>
+
+<span class="code-comment"># 5. Layer 3: render (refused until the logic is accepted)</span>
+<span class="code-keyword">curl</span> -X POST $API/v1/builds/$ID/expressions -H <span class="code-string">"X-API-Key: $KEY"</span> -d <span class="code-string">'{}'</span></pre>
+            </div>
+            <div class="scroll">
+                <table class="endpoints">
+                    <tbody>
+                        <tr><td>POST</td><td>/v1/distill</td><td>Brainstorm adjectives in, candidate rules out</td></tr>
+                        <tr><td>GET</td><td>/v1/builds/{id}/coherence</td><td>Score 0–100: load-bearing, unstable or entropic</td></tr>
+                        <tr><td>GET</td><td>/v1/builds/{id}/transcript</td><td>The append-only record every AI call reads first</td></tr>
+                        <tr><td>POST</td><td>/v1/handshake</td><td>NEBRASKA 0.0 phases 1–3 on any prompt</td></tr>
+                        <tr><td>POST</td><td>/v1/audits</td><td>Full handshake audit, with an optional governed vs ungoverned comparison</td></tr>
+                        <tr><td>POST</td><td>/v1/analyze</td><td>Y³ metrics for any text</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <section class="cta-section">
+        <div class="container">
+            <h2>I am not selling you inspiration.<br>I am selling you the end of needing it.</h2>
+            <p>Lock the rule. Build the machine. Let's build.</p>
+            <div class="cta-group">
+                <a href="#how" class="btn btn-primary">Start with the stack</a>
+                <a href="#docs" class="btn btn-secondary">See the API</a>
+            </div>
+        </div>
+    </section>
+
+    <footer>
+        <div class="container">
+            <div class="footer-links">
+                <a href="#features">Features</a>
+                <a href="#how">How it works</a>
+                <a href="#research">Research</a>
+                <a href="#docs">Docs</a>
+            </div>
+            <p>NEBRASKA 1.0 · Narrative Engineering · OMAHA CLAUDE designation for NEBRASKA 2.0 protocols</p>
+        </div>
+    </footer>
+
+    <script>
+    {
+        const btn = document.getElementById('copy-btn');
+        const code = document.getElementById('code');
+        btn.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(code.textContent);
+                btn.textContent = 'Copied';
+            } catch (e) {
+                btn.textContent = 'Select and copy';
+            }
+            setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+        });
+    }
+    </script>
+</body>
+</html>
