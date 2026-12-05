@@ -24,4 +24,6 @@ uvicorn nebraska.api:app --reload   # then open http://localhost:8000/docs
 pytest tests                        # needs requirements-dev.txt
 ```
 
-Full reference: [docs/NEBRASKA_API.md](docs/NEBRASKA_API.md).
+Full reference: [docs/NEBRASKA_API.md](docs/NEBRASKA_API.md). The NEBRASKA 2.0
+handshake, HVIL audits, Y³ metrics and the transcript anchor are described in
+[docs/NEBRASKA_2_PROTOCOL.md](docs/NEBRASKA_2_PROTOCOL.md).

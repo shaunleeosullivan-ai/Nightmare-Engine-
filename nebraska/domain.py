@@ -169,6 +169,20 @@ class Expression(BaseModel):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class TranscriptEntry(BaseModel):
+    """One line of a build's append-only transcript.
+
+    Organised sentience: the transcript, not the model's built-in memory, is the
+    primary anchor for every AI call on the build. It is never edited or pruned.
+    """
+
+    seq: int
+    at: datetime = Field(default_factory=utcnow)
+    actor: str
+    kind: str
+    text: str
+
+
 class Build(BaseModel):
     id: str = Field(default_factory=lambda: new_id("bld"))
     owner: str
@@ -179,8 +193,14 @@ class Build(BaseModel):
     parameter: Parameter | None = None
     components: list[Component] = Field(default_factory=list)
     expressions: list[Expression] = Field(default_factory=list)
+    transcript: list[TranscriptEntry] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
+
+    def record(self, actor: str, kind: str, text: str) -> TranscriptEntry:
+        entry = TranscriptEntry(seq=len(self.transcript) + 1, actor=actor, kind=kind, text=text)
+        self.transcript.append(entry)
+        return entry
 
     def active_components(self) -> list[Component]:
         return [c for c in self.components if c.status == ComponentStatus.accepted]

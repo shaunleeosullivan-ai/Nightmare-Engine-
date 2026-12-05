@@ -26,7 +26,16 @@ from .domain import (
     Layer,
     Substrate,
 )
-from .prompts import DOCTRINE, build_context
+from .handshake import (
+    OFFLINE_DRAFT,
+    Audit,
+    Draft,
+    HandshakeSpec,
+    PhysicistVerdict,
+    offline_handshake,
+    offline_physicist,
+)
+from .prompts import DOCTRINE, HANDSHAKE_DOCTRINE, audit_context, build_context
 from .protocol import evaluate
 
 # ─── Structured output schemas ────────────────────────────────────────────────
@@ -117,6 +126,14 @@ class Assistant(Protocol):
 
     async def audit(self, build: Build) -> AuditResult: ...
 
+    async def handshake(self, audit: Audit) -> HandshakeSpec: ...
+
+    async def child(self, audit: Audit) -> Draft: ...
+
+    async def physicist(self, audit: Audit, draft: str) -> PhysicistVerdict: ...
+
+    async def ungoverned(self, prompt: str) -> str: ...
+
 
 # ─── Claude ───────────────────────────────────────────────────────────────────
 
@@ -131,7 +148,8 @@ class ClaudeAssistant:
         self.effort = effort
         self.name = f"claude:{model}"
 
-    async def _call(self, task: str, schema: type[BaseModel], context: str | None = None):
+    async def _call(self, task: str, schema: type[BaseModel], context: str | None = None,
+                    system: str = DOCTRINE):
         content = f"{context}\n\n{task}" if context else task
         a = self._anthropic
         try:
@@ -140,7 +158,7 @@ class ClaudeAssistant:
                 max_tokens=16000,
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",
-                system=[{"type": "text", "text": DOCTRINE, "cache_control": {"type": "ephemeral"}}],
+                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
                 messages=[{"role": "user", "content": content}],
                 output_config={"effort": self.effort},
                 output_format=schema,
@@ -163,6 +181,56 @@ class ClaudeAssistant:
         if response.parsed_output is None:
             raise AIError("The model returned output that did not match the schema.")
         return response.parsed_output
+
+    async def ungoverned(self, prompt: str) -> str:
+        """The A/B baseline: the bare prompt, no doctrine, no handshake."""
+        a = self._anthropic
+        try:
+            response = await self.client.beta.messages.create(
+                model=self.model, max_tokens=16000,
+                betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+                messages=[{"role": "user", "content": prompt}],
+                output_config={"effort": self.effort},
+            )
+        except a.RateLimitError as e:
+            raise AIRateLimited("The model is rate limited. Retry shortly.") from e
+        except a.AuthenticationError as e:
+            raise AIUnavailable("Model credentials are missing or invalid.") from e
+        except a.APIStatusError as e:
+            raise AIError(f"Model API error ({e.status_code}).") from e
+        except a.APIConnectionError as e:
+            raise AIUnavailable("Could not reach the model API.") from e
+        if response.stop_reason == "refusal":
+            raise AIRefusal("The model declined this request.")
+        return "".join(b.text for b in response.content if b.type == "text")
+
+    async def handshake(self, audit: Audit) -> HandshakeSpec:
+        task = (
+            "Run Phases 1-3 of the handshake on the prompt. Do not answer the prompt. "
+            "List every independent demand it makes, and every binding constraint (axiom "
+            "constraints first). σ must end in a yes/no test question."
+        )
+        if audit.source == "submitted":
+            task += " A response has been submitted for audit; the handshake is still on the prompt."
+        return await self._call(task, HandshakeSpec, audit_context(audit), HANDSHAKE_DOCTRINE)
+
+    async def child(self, audit: Audit) -> Draft:
+        task = (
+            "You are the Child. Answer the prompt under the handshake in the transcript: satisfy F_n "
+            "and every binding constraint, carry no ballast, and state your own limits briefly so the "
+            "answer polices itself. If the transcript holds a Physicist verdict, fix every failure it "
+            "names and obey its recycle constraint. Return only the answer as content."
+        )
+        return await self._call(task, Draft, audit_context(audit), HANDSHAKE_DOCTRINE)
+
+    async def physicist(self, audit: Audit, draft: str) -> PhysicistVerdict:
+        task = (
+            "You are the Physicist. Test the response below against σ and run the Phase 5 Gravity "
+            "Test. Quote the response as evidence for each check. If it floats, give the single "
+            f"constraint the Child must ground in next.\n\n<response_under_audit>\n{draft}\n"
+            "</response_under_audit>"
+        )
+        return await self._call(task, PhysicistVerdict, audit_context(audit), HANDSHAKE_DOCTRINE)
 
     async def suggest_parameters(self, build, first_component_type, first_component, count):
         constraint = ""
@@ -281,6 +349,18 @@ def _negate(rule: str) -> tuple[str, str]:
 
 class OfflineAssistant:
     name = "offline"
+
+    async def handshake(self, audit):
+        return offline_handshake(audit)
+
+    async def child(self, audit):
+        return Draft(content=OFFLINE_DRAFT)
+
+    async def physicist(self, audit, draft):
+        return offline_physicist(audit, draft)
+
+    async def ungoverned(self, prompt):
+        return OFFLINE_DRAFT
 
     async def suggest_parameters(self, build, first_component_type, first_component, count):
         kws = _keywords(f"{build.title} {build.brief}")

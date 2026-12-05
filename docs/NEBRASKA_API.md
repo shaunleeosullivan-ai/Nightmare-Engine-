@@ -58,7 +58,45 @@ POST /v1/builds/{id}/expressions          AI: render (409 until logic done)   La
 GET  /v1/builds/{id}/schematic            Markdown export
 POST /v1/distill                          brainstorm vibes → Parameter candidates (stateless)
 GET  /v1/protocol                         machine-readable protocol description
+
+GET  /v1/builds/{id}/transcript           the build's append-only record (?since=seq)
+POST /v1/builds/{id}/notes                give direction every later AI call must honour
+
+POST /v1/analyze                          Y³ provenance metrics for any text (no AI)
+POST /v1/handshake                        NEBRASKA 0.0 phases 1–3 on a prompt
+POST /v1/audits                           full HVIL cycle: handshake → Child/Physicist → gravity test
+GET  /v1/audits, /v1/audits/{id}          list / read audits
+POST /v1/audits/{id}/ruling               the human decision
+GET  /v1/audits/{id}/transcript           the audit's append-only record
 ```
+
+### Transcript anchor (organised sentience)
+
+Every build and audit keeps an append-only transcript, and every Claude call
+reads the whole transcript before anything else. Notes you add
+(`POST /v1/builds/{id}/notes`, e.g. "Audience is CISOs; no fear-mongering") are
+part of it, so later suggestions, deductions and renders follow them. See
+[NEBRASKA_2_PROTOCOL.md](NEBRASKA_2_PROTOCOL.md).
+
+### HVIL audits (NEBRASKA 0.0 handshake)
+
+```bash
+curl -s $H -X POST localhost:8000/v1/audits -d '{
+  "prompt": "Explain how gradient descent works in machine learning",
+  "compare": true
+}'
+# axiom defaults to the Technical Clarity Standard; pass "axiom": {...} for your own.
+# pass "response": "..." to audit existing text instead of generating it.
+
+curl -s $H -X POST localhost:8000/v1/audits/$AUDIT/ruling \
+  -d '{"ruling":"approved_with_modifications","notes":"Add a citation","auditor":"Sam"}'
+```
+
+The response includes the handshake (F_n, C, σ, purged ballast), each
+Child/Physicist round with its gravity checks, Y³ metrics for the final text,
+the ballast left in it, the A/B comparison if requested, and the transcript.
+Without model credentials, audits still run the handshake and score a submitted
+`response`; generation needs Claude.
 
 ### Substrates and their required logic
 
@@ -120,8 +158,8 @@ Every error uses the same envelope:
 | Status | Codes |
 |---|---|
 | 401 | `UNAUTHORIZED` |
-| 404 | `BUILD_NOT_FOUND`, `COMPONENT_NOT_FOUND` |
-| 409 | protocol violations listed above, `NOTHING_TO_DEDUCE`, `PARAMETER_CHANGED` |
+| 404 | `BUILD_NOT_FOUND`, `COMPONENT_NOT_FOUND`, `AUDIT_NOT_FOUND` |
+| 409 | protocol violations listed above, `NOTHING_TO_DEDUCE`, `PARAMETER_CHANGED`, `COMPARE_REQUIRES_GENERATION` |
 | 422 | `INVALID_REQUEST`, `AI_REFUSED` |
 | 429 | `AI_RATE_LIMITED` |
 | 502 / 503 | `AI_ERROR` / `AI_UNAVAILABLE` |

@@ -43,10 +43,13 @@ from .domain import (
     FirstComponentType,
     Parameter,
     Substrate,
+    TranscriptEntry,
 )
 from .protocol import CoherenceReport, ProtocolViolation, evaluate, stage
 from . import protocol
-from .store import BuildStore
+from .handshake import DEFAULT_AXIOM, Audit, Axiom, HandshakeResult, Ruling, RulingRecord, evaluate_handshake, run_audit
+from .provenance import ProvenanceReport, analyze
+from .store import Store
 
 log = logging.getLogger("nebraska")
 
@@ -64,6 +67,11 @@ class BuildCreate(BaseModel):
 class BuildUpdate(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=200)
     brief: str | None = Field(None, max_length=8000)
+
+
+class NoteCreate(BaseModel):
+    text: str = Field(..., min_length=1, max_length=4000)
+    author: str = Field("user", max_length=100)
 
 
 class BuildView(Build):
@@ -131,6 +139,30 @@ class RenderRequest(BaseModel):
     instructions: str = Field("", max_length=4000, description="Audience, length, tone. Layer 3 only.")
 
 
+class AnalyzeRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=100_000)
+
+
+class HandshakeRequest(BaseModel):
+    axiom: Axiom = Field(default_factory=lambda: Axiom(**DEFAULT_AXIOM))
+    prompt: str = Field(..., min_length=1, max_length=20_000)
+
+
+class AuditCreate(HandshakeRequest):
+    response: str | None = Field(
+        None, max_length=100_000,
+        description="Audit this existing response instead of generating one (HVIL on any text).",
+    )
+    compare: bool = Field(False, description="Also generate an ungoverned answer and compare Y³ quality.")
+    max_rounds: int = Field(2, ge=1, le=3, description="Child/Physicist recycle rounds.")
+
+
+class RulingRequest(BaseModel):
+    ruling: Ruling
+    notes: str = Field("", max_length=4000)
+    auditor: str = Field("auditor", max_length=100)
+
+
 class AuditResponse(BaseModel):
     deterministic: CoherenceReport
     ai: AuditResult
@@ -138,6 +170,12 @@ class AuditResponse(BaseModel):
 
 
 # ─── App factory ──────────────────────────────────────────────────────────────
+
+
+def _describe(c: Component) -> str:
+    extra = f", rule '{c.rule}'" if c.rule else ""
+    extra += f", order {c.order}" if c.order else ""
+    return f"{c.role.value} '{c.name}' [{c.id}] ({c.status.value}{extra}): {c.function}"
 
 
 def make_assistant(settings: Settings) -> Assistant:
@@ -159,7 +197,7 @@ def _err(status: int, code: str, message: str, details: dict | None = None) -> J
 
 def create_app(settings: Settings | None = None, assistant: Assistant | None = None) -> FastAPI:
     settings = settings or load_settings()
-    store = BuildStore(settings.db_path)
+    store = Store(settings.db_path)
     ai = assistant or make_assistant(settings)
     key_owners = {
         k: "key_" + hashlib.sha256(k.encode()).hexdigest()[:16] for k in settings.api_keys
@@ -211,7 +249,7 @@ def create_app(settings: Settings | None = None, assistant: Assistant | None = N
         raise HTTPException(401, {"code": "UNAUTHORIZED", "message": "Missing or invalid X-API-Key."})
 
     def load(build_id: str, who: str = Depends(owner)) -> Build:
-        build = store.get(who, build_id)
+        build = store.builds.get(who, build_id)
         if build is None:
             raise HTTPException(404, {"code": "BUILD_NOT_FOUND", "message": f"No build '{build_id}'."})
         return build
@@ -257,27 +295,32 @@ def create_app(settings: Settings | None = None, assistant: Assistant | None = N
     @app.post("/v1/builds", response_model=BuildView, status_code=201, tags=["builds"])
     async def create_build(req: BuildCreate, who: str = Depends(owner)):
         build = Build(owner=who, **req.model_dump())
-        return view(store.save(build))
+        build.record(
+            f"user:{who}", "build_created",
+            f"Created '{build.title}' ({build.substrate.value}, {build.mode.value}). Brief: {build.brief or '(none)'}",
+        )
+        return view(store.builds.save(build))
 
     @app.get("/v1/builds", response_model=list[BuildView], tags=["builds"])
     async def list_builds(
         who: str = Depends(owner), limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)
     ):
-        return [view(b) for b in store.list(who, limit, offset)]
+        return [view(b) for b in store.builds.list(who, limit, offset)]
 
     @app.get("/v1/builds/{build_id}", response_model=BuildView, tags=["builds"])
     async def get_build(build: Build = Depends(load)):
         return view(build)
 
     @app.patch("/v1/builds/{build_id}", response_model=BuildView, tags=["builds"])
-    async def update_build(req: BuildUpdate, build: Build = Depends(load)):
+    async def update_build(req: BuildUpdate, build: Build = Depends(load), who: str = Depends(owner)):
         for k, v in req.model_dump(exclude_none=True).items():
             setattr(build, k, v)
-        return view(store.save(build))
+            build.record(f"user:{who}", "build_updated", f"{k.capitalize()} set to: {v}")
+        return view(store.builds.save(build))
 
     @app.delete("/v1/builds/{build_id}", status_code=204, tags=["builds"])
     async def delete_build(build: Build = Depends(load), who: str = Depends(owner)):
-        store.delete(who, build.id)
+        store.builds.delete(who, build.id)
 
     # ── layer 1: parameter ──
     @app.post("/v1/builds/{build_id}/parameter/suggest", response_model=ParameterCandidates, tags=["layer 1: parameter"])
@@ -285,10 +328,20 @@ def create_app(settings: Settings | None = None, assistant: Assistant | None = N
         return await ai.suggest_parameters(build, req.first_component_type, req.first_component, req.count)
 
     @app.put("/v1/builds/{build_id}/parameter", response_model=LockParameterResponse, tags=["layer 1: parameter"])
-    async def lock_parameter(req: LockParameterRequest, build: Build = Depends(load)):
+    async def lock_parameter(req: LockParameterRequest, build: Build = Depends(load), who: str = Depends(owner)):
         param = Parameter(**req.model_dump(exclude={"force"}))
+        previous = build.parameter.rule if build.parameter else None
         staled = protocol.lock_parameter(build, param, force=req.force)
-        return LockParameterResponse(build=view(store.save(build)), components_marked_stale=staled)
+        text = (
+            f"Parameter locked: '{param.rule}' (first component: {param.first_component}, "
+            f"{param.first_component_type.value})."
+        )
+        if param.rationale:
+            text += f" Rationale: {param.rationale}"
+        if previous:
+            text += f" Replaced '{previous}'; {staled} component(s) and all expressions marked stale."
+        build.record(f"user:{who}", "parameter_locked", text)
+        return LockParameterResponse(build=view(store.builds.save(build)), components_marked_stale=staled)
 
     # ── layer 2: logic ──
     @app.post("/v1/builds/{build_id}/logic/deduce", response_model=DeduceResponse, tags=["layer 2: logic"])
@@ -301,7 +354,7 @@ def create_app(settings: Settings | None = None, assistant: Assistant | None = N
                 "NOTHING_TO_DEDUCE", "Every required role is already filled. Name roles explicitly to add more."
             )
         result: LogicProposals = await ai.deduce_logic(build, roles)
-        fresh = store.get(who, build.id) or build  # re-read: the AI call may have taken a while
+        fresh = store.builds.get(who, build.id) or build  # re-read: the AI call may have taken a while
         if fresh.parameter is None or fresh.parameter.rule != build.parameter.rule:
             raise ProtocolViolation("PARAMETER_CHANGED", "The Parameter changed during deduction. Retry.")
         proposed = [
@@ -309,20 +362,27 @@ def create_app(settings: Settings | None = None, assistant: Assistant | None = N
             for p in result.components
         ]
         fresh.components.extend(proposed)
-        store.save(fresh)
+        fresh.record(ai.name, "logic_proposed", f"Deduction for roles {', '.join(r.value for r in roles)}. "
+                     f"Reasoning: {result.reasoning}")
+        for c in proposed:
+            fresh.record(ai.name, "component_proposed", _describe(c))
+        store.builds.save(fresh)
         return DeduceResponse(reasoning=result.reasoning, proposed=proposed, generated_by=ai.name)
 
     @app.post("/v1/builds/{build_id}/components", response_model=Component, status_code=201, tags=["layer 2: logic"])
-    async def add_component(req: ComponentCreate, build: Build = Depends(load)):
+    async def add_component(req: ComponentCreate, build: Build = Depends(load), who: str = Depends(owner)):
         """Add a component by hand (e.g. one team member's contribution)."""
         comp = Component(**req.model_dump())
         protocol.validate_component(build, comp)
         build.components.append(comp)
-        store.save(build)
+        build.record(f"user:{who}", "component_added", f"{comp.contributed_by} added {_describe(comp)}")
+        store.builds.save(build)
         return comp
 
     @app.patch("/v1/builds/{build_id}/components/{component_id}", response_model=Component, tags=["layer 2: logic"])
-    async def update_component(component_id: str, req: ComponentPatch, build: Build = Depends(load)):
+    async def update_component(
+        component_id: str, req: ComponentPatch, build: Build = Depends(load), who: str = Depends(owner)
+    ):
         """Edit a component, or accept / reject a proposal via 'status'."""
         comp = build.component(component_id)
         if comp is None:
@@ -330,16 +390,22 @@ def create_app(settings: Settings | None = None, assistant: Assistant | None = N
         updated = comp.model_copy(update=req.model_dump(exclude_none=True))
         protocol.validate_component(build, updated, replacing=comp.id)
         build.components[build.components.index(comp)] = updated
-        store.save(build)
+        changes = req.model_dump(exclude_none=True)
+        verb = changes.pop("status", None)
+        parts = [f"status -> {verb.value}"] if verb else []
+        parts += [f"{k} -> {v}" for k, v in changes.items()]
+        build.record(f"user:{who}", "component_updated", f"[{comp.id}] {comp.role.value} '{comp.name}': {'; '.join(parts)}")
+        store.builds.save(build)
         return updated
 
     @app.delete("/v1/builds/{build_id}/components/{component_id}", status_code=204, tags=["layer 2: logic"])
-    async def delete_component(component_id: str, build: Build = Depends(load)):
-        before = len(build.components)
-        build.components = [c for c in build.components if c.id != component_id]
-        if len(build.components) == before:
+    async def delete_component(component_id: str, build: Build = Depends(load), who: str = Depends(owner)):
+        comp = build.component(component_id)
+        if comp is None:
             raise HTTPException(404, {"code": "COMPONENT_NOT_FOUND", "message": f"No component '{component_id}'."})
-        store.save(build)
+        build.components.remove(comp)
+        build.record(f"user:{who}", "component_deleted", f"Removed {_describe(comp)}")
+        store.builds.save(build)
 
     # ── coherence ──
     @app.get("/v1/builds/{build_id}/coherence", response_model=CoherenceReport, tags=["coherence"])
@@ -348,9 +414,14 @@ def create_app(settings: Settings | None = None, assistant: Assistant | None = N
         return evaluate(build)
 
     @app.post("/v1/builds/{build_id}/audit", response_model=AuditResponse, tags=["coherence"])
-    async def audit(build: Build = Depends(load)):
+    async def audit(build: Build = Depends(load), who: str = Depends(owner)):
         """Deterministic check plus an AI audit of whether the parts truly collide."""
-        return AuditResponse(deterministic=evaluate(build), ai=await ai.audit(build), generated_by=ai.name)
+        result = AuditResponse(deterministic=evaluate(build), ai=await ai.audit(build), generated_by=ai.name)
+        fresh = store.builds.get(who, build.id) or build
+        fresh.record(ai.name, "audit", f"Score {result.deterministic.score} ({result.deterministic.verdict}). "
+                     f"{result.ai.summary}")
+        store.builds.save(fresh)
+        return result
 
     # ── layer 3: expression ──
     @app.post("/v1/builds/{build_id}/expressions", response_model=Expression, status_code=201, tags=["layer 3: expression"])
@@ -358,19 +429,85 @@ def create_app(settings: Settings | None = None, assistant: Assistant | None = N
         protocol.require_logic_complete(build)
         fmt = req.format or DEFAULT_FORMAT[build.substrate]
         draft = await ai.render(build, fmt, req.instructions)
-        fresh = store.get(who, build.id) or build
+        fresh = store.builds.get(who, build.id) or build
         expr = Expression(
             format=fmt, title=draft.title, content=draft.content, instructions=req.instructions,
             generated_by=ai.name, coherence_score=evaluate(build).score,
             parameter_rule=build.parameter.rule,
         )
         fresh.expressions.append(expr)
-        store.save(fresh)
+        fresh.record(ai.name, "expression_rendered",
+                     f"Rendered {fmt.value} '{expr.title}' [{expr.id}]"
+                     + (f" with instructions: {req.instructions}" if req.instructions else "."))
+        store.builds.save(fresh)
         return expr
 
     @app.get("/v1/builds/{build_id}/expressions", response_model=list[Expression], tags=["layer 3: expression"])
     async def list_expressions(build: Build = Depends(load)):
         return build.expressions
+
+    # ── NEBRASKA 0.0 handshake, HVIL audits, Y³ analysis ──
+    @app.post("/v1/analyze", response_model=ProvenanceReport, tags=["hvil"])
+    async def analyze_text(req: AnalyzeRequest, _: str = Depends(owner)):
+        """Y³-Axis provenance analysis of any text. Deterministic, no AI."""
+        return analyze(req.text)
+
+    @app.post("/v1/handshake", response_model=HandshakeResult, tags=["hvil"])
+    async def handshake(req: HandshakeRequest, who: str = Depends(owner)):
+        """Run Phases 1-3 (Grounding, Load Test, Ballast Purge) without generating anything."""
+        probe = Audit(owner=who, axiom=req.axiom, prompt=req.prompt, source="generated")
+        probe.record(f"user:{who}", "handshake_requested", f"Prompt: {req.prompt}")
+        return evaluate_handshake(await ai.handshake(probe))
+
+    @app.post("/v1/audits", response_model=Audit, status_code=201, tags=["hvil"])
+    async def create_audit(req: AuditCreate, who: str = Depends(owner)):
+        """Full cycle: handshake, Child/Physicist rounds, Gravity Test, Y³ analysis. Ends awaiting a ruling."""
+        if req.compare and req.response:
+            raise ProtocolViolation("COMPARE_REQUIRES_GENERATION",
+                                    "A/B comparison needs a generated response; drop 'response' or 'compare'.")
+        audit = await run_audit(ai, who, req.axiom, req.prompt, req.response, req.compare, req.max_rounds)
+        return store.audits.save(audit)
+
+    @app.get("/v1/audits", response_model=list[Audit], tags=["hvil"])
+    async def list_audits(
+        who: str = Depends(owner), limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)
+    ):
+        return store.audits.list(who, limit, offset)
+
+    def load_audit(audit_id: str, who: str = Depends(owner)) -> Audit:
+        audit = store.audits.get(who, audit_id)
+        if audit is None:
+            raise HTTPException(404, {"code": "AUDIT_NOT_FOUND", "message": f"No audit '{audit_id}'."})
+        return audit
+
+    @app.get("/v1/audits/{audit_id}", response_model=Audit, tags=["hvil"])
+    async def get_audit(audit: Audit = Depends(load_audit)):
+        return audit
+
+    @app.post("/v1/audits/{audit_id}/ruling", response_model=Audit, tags=["hvil"])
+    async def rule(req: RulingRequest, audit: Audit = Depends(load_audit), who: str = Depends(owner)):
+        """The human decision. A later ruling replaces the current one; the transcript keeps both."""
+        audit.ruling = RulingRecord(ruling=req.ruling, notes=req.notes, auditor=req.auditor)
+        audit.record(f"user:{who}", "ruling",
+                     f"{req.auditor} ruled {req.ruling.value}" + (f". Notes: {req.notes}" if req.notes else "."))
+        return store.audits.save(audit)
+
+    @app.get("/v1/audits/{audit_id}/transcript", response_model=list[TranscriptEntry], tags=["hvil"])
+    async def audit_transcript(audit: Audit = Depends(load_audit)):
+        return audit.transcript
+
+    # ── transcript (the context anchor) ──
+    @app.get("/v1/builds/{build_id}/transcript", response_model=list[TranscriptEntry], tags=["transcript"])
+    async def get_transcript(build: Build = Depends(load), since: int = Query(0, ge=0)):
+        """The build's append-only record. Every AI call on the build reads all of it first."""
+        return [e for e in build.transcript if e.seq > since]
+
+    @app.post("/v1/builds/{build_id}/notes", response_model=TranscriptEntry, status_code=201, tags=["transcript"])
+    async def add_note(req: NoteCreate, build: Build = Depends(load), who: str = Depends(owner)):
+        """Give direction (audience, constraints, decisions) that every later AI call must honour."""
+        entry = build.record(f"user:{who}", "note", f"{req.author}: {req.text}")
+        store.builds.save(build)
+        return entry
 
     # ── export ──
     @app.get("/v1/builds/{build_id}/schematic", tags=["builds"], response_class=PlainTextResponse)

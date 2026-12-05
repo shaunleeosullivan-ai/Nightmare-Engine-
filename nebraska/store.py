@@ -1,58 +1,68 @@
-"""SQLite persistence for builds. One row per build, the build stored as JSON."""
+"""SQLite persistence. One table per record kind, each record stored as JSON."""
 
 from __future__ import annotations
 
 import sqlite3
 import threading
+from typing import TypeVar
+
+from pydantic import BaseModel
 
 from .domain import Build, utcnow
+from .handshake import Audit
+
+T = TypeVar("T", bound=BaseModel)
+TABLES = ("builds", "audits")
 
 
-class BuildStore:
-    def __init__(self, path: str):
-        self._lock = threading.Lock()
-        self._db = sqlite3.connect(path, check_same_thread=False)
-        if path != ":memory:":
-            self._db.execute("PRAGMA journal_mode=WAL")
-        self._db.execute(
-            """CREATE TABLE IF NOT EXISTS builds (
-                   id TEXT PRIMARY KEY,
-                   owner TEXT NOT NULL,
-                   data TEXT NOT NULL,
-                   updated_at TEXT NOT NULL
-               )"""
+class _Table:
+    def __init__(self, db: sqlite3.Connection, lock: threading.Lock, name: str, model: type[T]):
+        self._db, self._lock, self._name, self._model = db, lock, name, model
+        db.execute(
+            f"CREATE TABLE IF NOT EXISTS {name} ("
+            "id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL)"
         )
-        self._db.execute("CREATE INDEX IF NOT EXISTS builds_owner ON builds(owner, updated_at)")
-        self._db.commit()
+        db.execute(f"CREATE INDEX IF NOT EXISTS {name}_owner ON {name}(owner, updated_at)")
 
-    def save(self, build: Build) -> Build:
-        build.updated_at = utcnow()
+    def save(self, obj: T) -> T:
+        obj.updated_at = utcnow()
         with self._lock:
             self._db.execute(
-                "INSERT INTO builds(id, owner, data, updated_at) VALUES (?, ?, ?, ?) "
+                f"INSERT INTO {self._name}(id, owner, data, updated_at) VALUES (?, ?, ?, ?) "
                 "ON CONFLICT(id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
-                (build.id, build.owner, build.model_dump_json(), build.updated_at.isoformat()),
+                (obj.id, obj.owner, obj.model_dump_json(), obj.updated_at.isoformat()),
             )
             self._db.commit()
-        return build
+        return obj
 
-    def get(self, owner: str, build_id: str) -> Build | None:
+    def get(self, owner: str, obj_id: str) -> T | None:
         with self._lock:
             row = self._db.execute(
-                "SELECT data FROM builds WHERE id = ? AND owner = ?", (build_id, owner)
+                f"SELECT data FROM {self._name} WHERE id = ? AND owner = ?", (obj_id, owner)
             ).fetchone()
-        return Build.model_validate_json(row[0]) if row else None
+        return self._model.model_validate_json(row[0]) if row else None
 
-    def list(self, owner: str, limit: int, offset: int) -> list[Build]:
+    def list(self, owner: str, limit: int, offset: int) -> list[T]:
         with self._lock:
             rows = self._db.execute(
-                "SELECT data FROM builds WHERE owner = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?",
+                f"SELECT data FROM {self._name} WHERE owner = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?",
                 (owner, limit, offset),
             ).fetchall()
-        return [Build.model_validate_json(r[0]) for r in rows]
+        return [self._model.model_validate_json(r[0]) for r in rows]
 
-    def delete(self, owner: str, build_id: str) -> bool:
+    def delete(self, owner: str, obj_id: str) -> bool:
         with self._lock:
-            cur = self._db.execute("DELETE FROM builds WHERE id = ? AND owner = ?", (build_id, owner))
+            cur = self._db.execute(f"DELETE FROM {self._name} WHERE id = ? AND owner = ?", (obj_id, owner))
             self._db.commit()
         return cur.rowcount > 0
+
+
+class Store:
+    def __init__(self, path: str):
+        lock = threading.Lock()
+        db = sqlite3.connect(path, check_same_thread=False)
+        if path != ":memory:":
+            db.execute("PRAGMA journal_mode=WAL")
+        self.builds: _Table = _Table(db, lock, "builds", Build)
+        self.audits: _Table = _Table(db, lock, "audits", Audit)
+        db.commit()
